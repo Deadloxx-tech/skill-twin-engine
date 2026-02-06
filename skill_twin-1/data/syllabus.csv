@@ -1,0 +1,10 @@
+Course Name,Skills & Modules Covered
+Data Structures,"Arrays, Linked Lists, Stacks, Queues, Trees, Graphs, Hashing, Sorting/Searching, Time & Space Complexity (O, Ω, Θ)"
+Database Management Systems,"ER Modeling, SQL, Normalization (1NF to BCNF), Indexing (B-Trees), Transactions (ACID), NoSQL Basics"
+Operating Systems,"Process Management, CPU Scheduling, Deadlocks, Memory Management (Paging/Segmentation), File Systems, Shell Scripting"
+Computer Networks,"OSI & TCP/IP Models, Routing Algorithms (OSPF/BGP), Socket Programming, Network Security, Protocols (HTTP, DNS, FTP)"
+Machine Learning,"Supervised (Regression, SVM) & Unsupervised Learning (K-Means), Neural Networks, Pandas, Numpy, Scikit-learn, Model Evaluation"
+Software Engineering,"SDLC Models (Waterfall, Agile/Scrum), UML Diagrams, Design Patterns, Software Testing (Unit, Integration), Git/GitHub"
+Theory of Computation,"Finite Automata (DFA/NFA), Context-Free Grammars, Turing Machines, P vs NP Classes, Decidability"
+Discrete Mathematics,"Set Theory, Logic & Proofs, Graph Theory, Combinatorics, Probability, Recurrence Relations"
+Artificial Intelligence,"Search Algorithms (A*, BFS/DFS), Logic-based Agents, Knowledge Representation, Natural Language Processing (NLP)"

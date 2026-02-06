@@ -1,0 +1,40 @@
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.
+Error loading model: invalid load key, '\xef'.
+Traceback (most recent call last):
+  File "d:\PS-1 hackathon\skill_twin-1\skill_twin\services\ai_engine.py", line 26, in load_model
+    data = pickle.load(f)
+_pickle.UnpicklingError: invalid load key, '\xef'.

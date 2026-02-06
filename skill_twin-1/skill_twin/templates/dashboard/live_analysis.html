@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Live Market Analysis - Skill-Twin{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+    <h2 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
+        Live Market Analysis
+    </h2>
+    <p class="text-gray-400 mt-2">Analyze real-time job market data from LinkedIn and Naukri to find your missing
+        skills.</p>
+</div>
+
+<div class="glass-card p-8 mb-8">
+    <h3 class="text-xl font-bold mb-6 flex items-center gap-2">
+        <span class="text-indigo-400">🔍</span> New Analysis
+    </h3>
+    <form method="POST" action="{{ url_for('analysis.live_market') }}">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            <div>
+                <label for="target_role" class="block text-sm font-medium mb-2 text-gray-300">Target Job Role</label>
+                <input type="text" class="input-field" id="target_role" name="target_role"
+                    placeholder="e.g. Data Scientist, Full Stack Developer" required
+                    value="{{ target_role if target_role else '' }}">
+            </div>
+
+            <div>
+                <label for="skills" class="block text-sm font-medium mb-2 text-gray-300">Your Skills (Comma
+                    separated)</label>
+                <input type="text" class="input-field" id="skills" name="skills" placeholder="python, java, sql..."
+                    value="">
+                <p class="text-xs text-gray-400 mt-2">Enter your current skills to compare against market requirements.
+                </p>
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button type="submit" class="btn-primary">
+                Analyze Market &rarr;
+            </button>
+        </div>
+    </form>
+</div>
+
+{% if jobs %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <!-- Market Insights -->
+    <div class="lg:col-span-1 space-y-8">
+        <div class="glass-card p-6">
+            <h3 class="text-xl font-bold mb-6 flex items-center gap-2">
+                <span class="text-red-400">🔥</span> Top Missing Skills
+            </h3>
+
+            {% if missing_skills %}
+            <div class="space-y-4">
+                {% for skill in missing_skills %}
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-sm font-medium text-gray-300">{{ skill.name }}</span>
+                        <span class="text-xs text-gray-400">{{ skill.count }} jobs</span>
+                    </div>
+                    <div class="h-2 bg-white/5 rounded-full overflow-hidden">
+                        {% set bar_width = (skill.count / jobs|length * 100) | round %}
+                        <div class="h-full bg-gradient-to-r from-red-500 to-orange-500 rounded-full transition-all duration-500"
+                            style="width: var(--progress); --progress: {{ bar_width }}%;">
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-8">
+                <div class="text-4xl mb-2">🎉</div>
+                <p class="text-green-400 font-medium">Perfect Match!</p>
+                <p class="text-xs text-gray-400 mt-1">You match the skills for these jobs.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Job Listings -->
+    <div class="lg:col-span-2">
+        <div class="glass-card p-6">
+            <h3 class="text-xl font-bold mb-6 flex items-center gap-2">
+                <span class="text-indigo-400">💼</span> Live Job Listings
+            </h3>
+
+            <div class="space-y-4">
+                {% for job in jobs %}
+                <a href="{{ job.url }}"
+                    class="block p-4 rounded-xl border border-white/5 hover:bg-white/5 transition-all group">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <h4 class="text-lg font-bold text-indigo-300 group-hover:text-indigo-200 transition-colors">
+                                {{ job.title }}</h4>
+                            <p class="text-sm text-gray-300">{{ job.company }} • {{ job.location }}</p>
+                        </div>
+                        <span
+                            class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-300 text-xs border border-indigo-500/20">
+                            {{ job.platform }}
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-3 line-clamp-2">{{ job.description }}</p>
+                    <div class="flex flex-wrap gap-2">
+                        {% for skill in job.required_skills %}
+                        <span
+                            class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-400 border border-white/10">
+                            {{ skill }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
