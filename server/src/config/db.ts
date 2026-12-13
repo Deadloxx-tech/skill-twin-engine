@@ -6,9 +6,9 @@ export async function connectDB(): Promise<void> {
   mongoose.set('strictQuery', true);
 
   const options = {
-    maxPoolSize: 50,
-    minPoolSize: 5,
-    serverSelectionTimeoutMS: 10000,
+    maxPoolSize: 25,
+    minPoolSize: 1,
+    serverSelectionTimeoutMS: 15000,
     socketTimeoutMS: 45000,
     autoIndex: env.NODE_ENV !== 'production',
   };
