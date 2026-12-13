@@ -1,0 +1,37 @@
+services:
+  - type: web
+    runtime: node
+    name: skill-twin-2
+    plan: free
+    healthCheckPath: /api/v1/health
+    buildCommand: npm --prefix server ci --include=dev && npm --prefix client ci --include=dev && npm --prefix server run build && npm --prefix client run build
+    startCommand: npm run start:prod
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_CLIENT
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CLUSTER_WORKERS
+        value: "1"
+      - key: PISTON_API_URL
+        value: https://emkc.org/api/v2/piston/execute
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false

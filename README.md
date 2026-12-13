@@ -161,3 +161,4 @@ skill_twin-1/
 - **[Agentic AI Engineering Architecture](docs/AGENTIC_AI_ARCHITECTURE.md)** — Deep dive into Anthropic's agent patterns and Skill-Twin's Orchestrator + Evaluator pipeline.
 - **[Admin Operations, Billing & Scaling Guide](docs/ADMIN_AND_OPERATIONS.md)** — RBAC permissions, payment ledger management, platform settings, and production deployment guide.
 - **[AWS Production Deployment Guide](docs/AWS_DEPLOYMENT.md)** — Step-by-step playbook for AWS EC2 (Nginx + SSL) and AWS App Runner / ECS Fargate (`Dockerfile`).
+- **[Render Deployment Guide](docs/RENDER_DEPLOYMENT.md)** — One-click Render Blueprint (`render.yaml`) setup for instant live HTTPS hosting.

@@ -14,10 +14,14 @@ export function setupSocketServer(httpServer: HttpServer): SocketServer {
         const isDevTunnel =
           env.NODE_ENV === 'development' &&
           Boolean(origin && /^https:\/\/(?:[a-z0-9-]+\.)+(trycloudflare\.com|loca\.lt|lhr\.life|pinggy\.link)$/i.test(origin));
-        const isAppRunner =
+        const isHostedPlatform =
           env.SERVE_CLIENT === 'true' &&
-          Boolean(origin && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.awsapprunner\.com$/i.test(origin));
-        if (!origin || allowedOrigins.includes(origin) || isDevTunnel || isAppRunner) {
+          Boolean(
+            origin &&
+              (/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.awsapprunner\.com$/i.test(origin) ||
+                /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin))
+          );
+        if (!origin || allowedOrigins.includes(origin) || isDevTunnel || isHostedPlatform) {
           callback(null, true);
           return;
         }

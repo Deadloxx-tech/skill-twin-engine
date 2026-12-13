@@ -3,8 +3,8 @@ runtime: nodejs22
 build:
   commands:
     build:
-      - npm --prefix server ci
-      - npm --prefix client ci
+      - npm --prefix server ci --include=dev
+      - npm --prefix client ci --include=dev
       - npm --prefix server run build
       - npm --prefix client run build
 run:
