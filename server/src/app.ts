@@ -8,7 +8,7 @@ import express, { Express } from 'express';
 import helmet from 'helmet';
 import hpp from 'hpp';
 import { allowedOrigins, env } from './config/env.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiters } from './middleware/rateLimit.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createAgentRouter } from './routes/agent.js';
@@ -49,11 +49,14 @@ export function createApp(): Express {
       const origin = req.headers.origin;
       const host = req.get('host');
       const isSameHost = Boolean(origin && host && (origin === `https://${host}` || origin === `http://${host}`));
+      const isVercelProject =
+        env.SERVE_CLIENT === 'true' &&
+        Boolean(origin && /^https:\/\/skill-twin-engine(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin));
       const isDevTunnel =
         env.NODE_ENV === 'development' &&
         Boolean(origin && /^https:\/\/(?:[a-z0-9-]+\.)+(trycloudflare\.com|loca\.lt|lhr\.life|pinggy\.link)$/i.test(origin));
-      const allowed = !origin || allowedOrigins.includes(origin) || isSameHost || isDevTunnel;
-      callback(allowed ? null : new Error('Origin not allowed by CORS'), {
+      const allowed = !origin || allowedOrigins.includes(origin) || isSameHost || isVercelProject || isDevTunnel;
+      callback(allowed ? null : new AppError('Origin not allowed by CORS', 403, 'CORS_BLOCKED'), {
         origin: allowed,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

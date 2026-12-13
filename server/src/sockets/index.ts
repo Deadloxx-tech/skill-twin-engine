@@ -20,7 +20,8 @@ export function setupSocketServer(httpServer: HttpServer): SocketServer {
             origin &&
               (/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.awsapprunner\.com$/i.test(origin) ||
                 /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin) ||
-                /^https:\/\/[a-z0-9-]+\.up\.railway\.app$/i.test(origin))
+                /^https:\/\/[a-z0-9-]+\.up\.railway\.app$/i.test(origin) ||
+                /^https:\/\/skill-twin-engine(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin))
           );
         if (!origin || allowedOrigins.includes(origin) || isDevTunnel || isHostedPlatform) {
           callback(null, true);
