@@ -2,6 +2,7 @@ import { Server as SocketServer } from 'socket.io';
 import { getTopDemandSkills, incrementSkillDemand } from '../config/redis.js';
 import { MarketJob } from '../models/MarketJob.js';
 import { extractSkillsFromText, normalizeSkillList } from './skillTaxonomy.js';
+import { dispatchSkillMatchedJobDigests } from './jobAlertService.js';
 
 let ioInstance: SocketServer | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
@@ -239,6 +240,10 @@ export async function syncLiveJobMarket(): Promise<{ inserted: number; total: nu
         await incrementSkillDemand(skill, 1);
       }
     }
+  }
+
+  if (inserted > 0) {
+    void dispatchSkillMatchedJobDigests({ onlyInstant: true }).catch(() => {});
   }
 
   // Ensure Redis/in-memory demand index stays warm from MongoDB even if external feeds returned 0 new items

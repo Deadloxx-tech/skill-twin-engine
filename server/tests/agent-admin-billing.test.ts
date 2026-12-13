@@ -6,8 +6,10 @@ import { connectDB, disconnectDB } from '../src/config/db.js';
 import { closeRedis, initRedis } from '../src/config/redis.js';
 import { AgentWorkflowRun } from '../src/models/AgentWorkflowRun.js';
 import { ContactMessage } from '../src/models/ContactMessage.js';
+import { EmailLog } from '../src/models/EmailLog.js';
 import { InterviewCampaign } from '../src/models/InterviewCampaign.js';
 import { MarketJob } from '../src/models/MarketJob.js';
+import { OtpCode } from '../src/models/OtpCode.js';
 import { Payment } from '../src/models/Payment.js';
 import { RefreshToken } from '../src/models/RefreshToken.js';
 import { User } from '../src/models/User.js';
@@ -46,6 +48,8 @@ describe('Skill-Twin Agentic AI, Public, Billing & Admin Integration Suite', () 
         AgentWorkflowRun.deleteMany({ userId: { $in: userIds } }),
         Payment.deleteMany({ userId: { $in: userIds } }),
         RefreshToken.deleteMany({ userId: { $in: userIds } }),
+        EmailLog.deleteMany({ toEmail: { $in: [regularEmail, adminEmail] } }),
+        OtpCode.deleteMany({ email: { $in: [regularEmail, adminEmail] } }),
         User.deleteMany({ _id: { $in: userIds } }),
       ]);
     }
@@ -251,5 +255,86 @@ describe('Skill-Twin Agentic AI, Public, Billing & Admin Integration Suite', () 
     assert.equal(campRes.status, 201);
     const campBody = (await campRes.json()) as { campaign: { _id: string } };
     createdCampaignId = campBody.campaign._id;
+  });
+
+  it('Handles Nodemailer OTP verification, forgot-password reset, skill-matched job digests & admin system updates', async () => {
+    // 1. Send email verification OTP and verify
+    const otpSend = await fetch(`${baseUrl}/auth/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: regularEmail, purpose: 'verify_email' }),
+    });
+    assert.equal(otpSend.status, 200);
+    const otpSendBody = (await otpSend.json()) as { ok: boolean; devOtpPreview?: string };
+    assert.equal(otpSendBody.ok, true);
+    assert.ok(otpSendBody.devOtpPreview && /^\d{6}$/.test(otpSendBody.devOtpPreview));
+
+    const verifyRes = await fetch(`${baseUrl}/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: regularEmail, code: otpSendBody.devOtpPreview }),
+    });
+    assert.equal(verifyRes.status, 200);
+    const verifyBody = (await verifyRes.json()) as { ok: boolean; user: { emailVerified: boolean } };
+    assert.equal(verifyBody.user.emailVerified, true);
+
+    // 2. Forgot password OTP + Reset password + Login with new password
+    const forgotRes = await fetch(`${baseUrl}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: regularEmail }),
+    });
+    assert.equal(forgotRes.status, 200);
+    const forgotBody = (await forgotRes.json()) as { devOtpPreview?: string };
+    assert.ok(forgotBody.devOtpPreview);
+
+    const resetRes = await fetch(`${baseUrl}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: regularEmail,
+        code: forgotBody.devOtpPreview,
+        newPassword: 'ResetPass#2026',
+      }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    const reloginRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: regularEmail, password: 'ResetPass#2026' }),
+    });
+    assert.equal(reloginRes.status, 200);
+    const reloginBody = (await reloginRes.json()) as { accessToken: string };
+    memberToken = reloginBody.accessToken;
+
+    // 3. User triggers personalized skill-matched job digest
+    const digestRes = await fetch(`${baseUrl}/auth/send-job-digest-me`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${memberToken}` },
+    });
+    assert.equal(digestRes.status, 200);
+    const digestBody = (await digestRes.json()) as { ok: boolean; sent: boolean; matchedCount: number };
+    assert.equal(digestBody.ok, true);
+    assert.ok(digestBody.matchedCount >= 1);
+
+    // 4. Admin sends system update & inspects EmailLogs
+    const sysRes = await fetch(`${baseUrl}/admin/emails/system-update`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        headline: 'Nodemailer System & Job Alert Launch',
+        message: 'Skill-Twin now emails OTP codes, password resets, and skill-matched jobs.',
+        audience: 'all_opted_in',
+      }),
+    });
+    assert.equal(sysRes.status, 200);
+
+    const logsRes = await fetch(`${baseUrl}/admin/emails/logs`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(logsRes.status, 200);
+    const logsData = (await logsRes.json()) as { logs: Array<{ category: string }> };
+    assert.ok(logsData.logs.length >= 2);
   });
 });

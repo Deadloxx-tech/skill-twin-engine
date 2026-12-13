@@ -10,6 +10,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { AutomationTask, AutomationTaskType, ensureDefaultAutomationTasks } from '../models/AutomationTask.js';
 import { Challenge } from '../models/Challenge.js';
 import { ContactMessage } from '../models/ContactMessage.js';
+import { EmailLog } from '../models/EmailLog.js';
 import { InterviewCampaign } from '../models/InterviewCampaign.js';
 import { InterviewSession } from '../models/InterviewSession.js';
 import { MarketJob } from '../models/MarketJob.js';
@@ -19,6 +20,7 @@ import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
 import { incrementSkillDemand } from '../config/redis.js';
 import { buildAdminReports, executeAutomationTask, ReportGranularity } from '../services/adminAnalyticsService.js';
+import { broadcastSystemUpdateEmail, dispatchSkillMatchedJobDigests } from '../services/jobAlertService.js';
 import { generateInterviewFollowUp } from '../services/kodaAgent.js';
 import { syncLiveJobMarket } from '../services/marketService.js';
 import { recordAudit } from '../utils/audit.js';
@@ -508,6 +510,7 @@ export function createAdminRouter(): Router {
       for (const skill of payload.requiredSkills) {
         await incrementSkillDemand(skill, 1);
       }
+      void dispatchSkillMatchedJobDigests({ onlyInstant: true, jobs: [job] }).catch(() => {});
       recordAudit(req, 'ADMIN_ACTION', req.authUser!.id, {
         action: 'CREATE_JOB_POSTING',
         jobId: job._id.toString(),
@@ -674,6 +677,56 @@ export function createAdminRouter(): Router {
       const deleted = await InterviewCampaign.findByIdAndDelete(String(req.params.id));
       if (!deleted) throw new AppError('Campaign not found', 404, 'NOT_FOUND');
       res.json({ ok: true });
+    })
+  );
+
+  // Admin Nodemailer Broadcasts, Skill-Matched Job Digests & Email Logs
+  router.get(
+    '/emails/logs',
+    asyncHandler(async (_req, res) => {
+      const logs = await EmailLog.find({}).sort({ createdAt: -1 }).limit(60).lean();
+      res.json({ logs });
+    })
+  );
+
+  router.post(
+    '/emails/system-update',
+    validate({
+      body: z
+        .object({
+          headline: z.string().trim().min(4).max(140),
+          message: z.string().trim().min(10).max(4000),
+          audience: z.enum(['all_opted_in', 'pro_and_team']).default('all_opted_in'),
+          ctaUrl: z.string().trim().url().optional(),
+        })
+        .strict(),
+    }),
+    asyncHandler(async (req, res) => {
+      const payload = req.body as {
+        headline: string;
+        message: string;
+        audience: 'all_opted_in' | 'pro_and_team';
+        ctaUrl?: string;
+      };
+      const result = await broadcastSystemUpdateEmail(payload);
+      recordAudit(req, 'EMAIL_BROADCAST', req.authUser!.id, {
+        type: 'system_update',
+        headline: payload.headline,
+        ...result,
+      });
+      res.json({ ok: true, ...result });
+    })
+  );
+
+  router.post(
+    '/emails/job-digest',
+    asyncHandler(async (req, res) => {
+      const result = await dispatchSkillMatchedJobDigests();
+      recordAudit(req, 'EMAIL_BROADCAST', req.authUser!.id, {
+        type: 'job_digest',
+        ...result,
+      });
+      res.json({ ok: true, ...result });
     })
   );
 

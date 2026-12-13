@@ -21,6 +21,12 @@ const envSchema = z.object({
   SERVE_CLIENT: z.enum(['true', 'false']).default('false'),
   COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
   COOKIE_SAMESITE: z.enum(['strict', 'lax', 'none']).default('strict'),
+  SMTP_HOST: z.string().optional().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false'),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+  SMTP_FROM: z.string().optional().default('Skill-Twin <noreply@skilltwin.dev>'),
 });
 
 const parsed = envSchema.safeParse(process.env);

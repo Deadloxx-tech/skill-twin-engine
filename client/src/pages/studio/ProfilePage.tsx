@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Github, Save } from 'lucide-react';
+import { CheckCircle2, CreditCard, Github, Mail, Save, Send } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiRequest } from '../../lib/api';
 
@@ -30,6 +30,14 @@ export function ProfilePage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [payments, setPayments] = useState<MyPayment[]>([]);
+  const [verifyOtpCode, setVerifyOtpCode] = useState('');
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [jobAlerts, setJobAlerts] = useState(user?.emailPreferences?.jobAlerts ?? true);
+  const [systemUpdates, setSystemUpdates] = useState(user?.emailPreferences?.systemUpdates ?? true);
+  const [digestFrequency, setDigestFrequency] = useState<'instant' | 'daily' | 'weekly'>(
+    user?.emailPreferences?.digestFrequency || 'daily'
+  );
+  const [emailBusy, setEmailBusy] = useState(false);
 
   useEffect(() => {
     apiRequest<{ payments: MyPayment[] }>('/billing/my-payments')
@@ -91,6 +99,76 @@ export function ProfilePage() {
       setError(err instanceof ApiError ? err.message : 'GitHub sync failed');
     } finally {
       setSyncingGh(false);
+    }
+  };
+
+  const handleSendVerifyOtp = async () => {
+    if (!user?.email) return;
+    setEmailBusy(true);
+    setError('');
+    try {
+      const res = await apiRequest<{ message: string; devOtpPreview?: string }>('/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: user.email, purpose: 'verify_email' }),
+      });
+      setOtpRequested(true);
+      setMessage(res.devOtpPreview ? `${res.message} (Preview OTP: ${res.devOtpPreview})` : res.message);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send verification OTP');
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const handleConfirmVerifyOtp = async () => {
+    if (!user?.email || verifyOtpCode.length !== 6) return;
+    setEmailBusy(true);
+    setError('');
+    try {
+      await apiRequest('/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ email: user.email, code: verifyOtpCode }),
+      });
+      setVerifyOtpCode('');
+      setOtpRequested(false);
+      setMessage('Email verified successfully!');
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Verification failed');
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const handleSaveEmailPrefs = async () => {
+    setEmailBusy(true);
+    setError('');
+    try {
+      await apiRequest('/auth/email-preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ jobAlerts, systemUpdates, digestFrequency }),
+      });
+      setMessage('Email alert preferences saved.');
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save email preferences');
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  const handleSendMyJobDigest = async () => {
+    setEmailBusy(true);
+    setError('');
+    try {
+      const res = await apiRequest<{ matchedCount: number; status: string }>('/auth/send-job-digest-me', {
+        method: 'POST',
+      });
+      setMessage(`Dispatched ${res.matchedCount} skill-matched job listings to ${user?.email} (${res.status}).`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send job digest');
+    } finally {
+      setEmailBusy(false);
     }
   };
 
@@ -254,6 +332,95 @@ export function ProfilePage() {
           </button>
         </div>
       </form>
+
+      {/* Email Verification & Skill-Matched Job Alerts */}
+      <div className="spark-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Mail className="h-4 w-4 text-[var(--accent-sage)]" />
+            <div>
+              <h2 className="text-sm font-semibold">Email Verification & Skill-Matched Job Alerts</h2>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {user?.email} ·{' '}
+                <span className={user?.emailVerified ? 'text-[var(--accent-sage)] font-semibold' : 'text-amber-400'}>
+                  {user?.emailVerified ? 'Verified via OTP' : 'Not verified yet'}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          {!user?.emailVerified && (
+            <button
+              type="button"
+              disabled={emailBusy}
+              onClick={() => void handleSendVerifyOtp()}
+              className="px-4 py-1.5 text-xs font-semibold spark-pill-primary cursor-pointer disabled:opacity-50"
+            >
+              {otpRequested ? 'Resend OTP' : 'Send Verification OTP'}
+            </button>
+          )}
+        </div>
+
+        {otpRequested && !user?.emailVerified && (
+          <div className="flex gap-2">
+            <input
+              type="text"
+              maxLength={6}
+              value={verifyOtpCode}
+              onChange={(e) => setVerifyOtpCode(e.target.value.replace(/\D/g, ''))}
+              placeholder="Enter 6-digit OTP"
+              className="px-3.5 py-2 rounded-xl text-xs font-mono tracking-widest spark-input"
+            />
+            <button
+              type="button"
+              disabled={emailBusy || verifyOtpCode.length !== 6}
+              onClick={() => void handleConfirmVerifyOtp()}
+              className="px-4 py-2 text-xs font-semibold spark-pill-primary cursor-pointer disabled:opacity-50"
+            >
+              Verify Email
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--border-hairline)] text-xs">
+          <label className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-elevated)] cursor-pointer">
+            <span>Skill-Matched Jobs</span>
+            <input type="checkbox" checked={jobAlerts} onChange={(e) => setJobAlerts(e.target.checked)} />
+          </label>
+          <label className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-elevated)] cursor-pointer">
+            <span>System Updates</span>
+            <input type="checkbox" checked={systemUpdates} onChange={(e) => setSystemUpdates(e.target.checked)} />
+          </label>
+          <select
+            value={digestFrequency}
+            onChange={(e) => setDigestFrequency(e.target.value as 'instant' | 'daily' | 'weekly')}
+            className="px-3 py-2 rounded-xl text-xs spark-input"
+          >
+            <option value="instant">Instant (On New Match)</option>
+            <option value="daily">Daily Digest</option>
+            <option value="weekly">Weekly Summary</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap justify-between gap-2 pt-1">
+          <button
+            type="button"
+            disabled={emailBusy}
+            onClick={() => void handleSendMyJobDigest()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium spark-pill-ghost cursor-pointer disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" /> Email Me Matched Jobs Now
+          </button>
+          <button
+            type="button"
+            disabled={emailBusy}
+            onClick={() => void handleSaveEmailPrefs()}
+            className="px-5 py-2 text-xs font-semibold spark-pill-primary cursor-pointer disabled:opacity-50"
+          >
+            Save Alert Preferences
+          </button>
+        </div>
+      </div>
 
       {/* Subscription & Invoices */}
       <div className="spark-card p-6 space-y-4">

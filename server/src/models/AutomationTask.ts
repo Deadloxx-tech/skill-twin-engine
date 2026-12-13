@@ -4,7 +4,8 @@ export type AutomationTaskType =
   | 'job-feed-sync'
   | 'skill-demand-recalibration'
   | 'interview-rubric-audit'
-  | 'stale-session-cleanup';
+  | 'stale-session-cleanup'
+  | 'email-job-digest';
 
 export interface IAutomationTask extends Document {
   key: AutomationTaskType;
@@ -23,7 +24,7 @@ const automationTaskSchema = new Schema<IAutomationTask>(
   {
     key: {
       type: String,
-      enum: ['job-feed-sync', 'skill-demand-recalibration', 'interview-rubric-audit', 'stale-session-cleanup'],
+      enum: ['job-feed-sync', 'skill-demand-recalibration', 'interview-rubric-audit', 'stale-session-cleanup', 'email-job-digest'],
       required: true,
       unique: true,
     },
@@ -68,6 +69,13 @@ export async function ensureDefaultAutomationTasks(): Promise<IAutomationTask[]>
       key: 'stale-session-cleanup',
       name: 'Expired Refresh Token & Session Sweep',
       description: 'Purges revoked or expired auth refresh tokens to keep MongoDB collections lean at 50k+ user scale.',
+      scheduleLabel: 'Daily',
+      enabled: true,
+    },
+    {
+      key: 'email-job-digest',
+      name: 'Skill-Matched Job Digest Mailer',
+      description: 'Matches opted-in users’ verified skills and target roles against latest MarketJob postings and sends personalized Nodemailer digests.',
       scheduleLabel: 'Daily',
       enabled: true,
     },

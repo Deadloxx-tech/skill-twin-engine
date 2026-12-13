@@ -1,22 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Check, Code2, Lock, Mail, Sparkles, User } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Code2, KeyRound, Lock, Mail, Sparkles, User } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
-import { ApiError } from '../lib/api';
+import { ApiError, apiRequest } from '../lib/api';
 
 function InclinedAuthStage({ initialMode }: { initialMode: 'login' | 'register' }) {
-  const { login, register } = useAuth();
+  const { login, loginWithOtp, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
 
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
-  // Login state
+  // Login & OTP / Forgot Password state
+  const [loginSubMode, setLoginSubMode] = useState<'password' | 'otp' | 'forgot'>('password');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [loginInfo, setLoginInfo] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -47,6 +52,78 @@ function InclinedAuthStage({ initialMode }: { initialMode: 'login' | 'register' 
       navigate(signedInUser.role === 'admin' ? '/admin' : '/studio');
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : 'Unable to sign in');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleSendLoginOtp = async () => {
+    setLoginError('');
+    setLoginInfo('');
+    setLoginLoading(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; message: string; devOtpPreview?: string }>('/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: loginEmail, purpose: 'login_otp' }),
+      });
+      setOtpSent(true);
+      setLoginInfo(res.devOtpPreview ? `${res.message} (Local preview OTP: ${res.devOtpPreview})` : res.message);
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : 'Could not send OTP');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleOtpLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      const signedInUser = await loginWithOtp(loginEmail, otpCode);
+      navigate(signedInUser.role === 'admin' ? '/admin' : '/studio');
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : 'Invalid or expired OTP');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleForgotSend = async () => {
+    setLoginError('');
+    setLoginInfo('');
+    setLoginLoading(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; message: string; devOtpPreview?: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: loginEmail }),
+      });
+      setOtpSent(true);
+      setLoginInfo(res.devOtpPreview ? `${res.message} (Local preview OTP: ${res.devOtpPreview})` : res.message);
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : 'Could not send reset code');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginInfo('');
+    setLoginLoading(true);
+    try {
+      await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: loginEmail, code: otpCode, newPassword }),
+      });
+      setLoginSubMode('password');
+      setOtpSent(false);
+      setOtpCode('');
+      setNewPassword('');
+      setLoginInfo('Password updated cleanly! Sign in with your new password.');
+    } catch (err) {
+      setLoginError(err instanceof ApiError ? err.message : 'Reset failed');
     } finally {
       setLoginLoading(false);
     }
@@ -247,14 +324,68 @@ function InclinedAuthStage({ initialMode }: { initialMode: 'login' | 'register' 
                 : 'hidden md:flex md:opacity-0 md:translate-x-8 md:pointer-events-none'
             }`}
           >
-            <div className="mb-7">
+            <div className="mb-6">
               <span className="text-[11px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
                 01 · Welcome Back
               </span>
-              <h1 className="text-3xl font-medium tracking-[-0.03em] mt-1">Sign in to Skill-Twin.</h1>
+              <h1 className="text-3xl font-medium tracking-[-0.03em] mt-1">
+                {loginSubMode === 'forgot'
+                  ? 'Reset your password.'
+                  : loginSubMode === 'otp'
+                    ? 'Sign in with Email OTP.'
+                    : 'Sign in to Skill-Twin.'}
+              </h1>
               <p className="text-xs text-[var(--text-secondary)] mt-1.5">
-                Step back into your Career Studio and Practice Arena.
+                {loginSubMode === 'forgot'
+                  ? 'We will email a 6-digit verification code via Nodemailer.'
+                  : 'Step back into your Career Studio and Practice Arena.'}
               </p>
+
+              {/* Auth Method Toggle */}
+              <div className="mt-4 inline-flex p-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginSubMode('password');
+                    setLoginError('');
+                    setLoginInfo('');
+                    setOtpSent(false);
+                  }}
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
+                    loginSubMode === 'password' ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginSubMode('otp');
+                    setLoginError('');
+                    setLoginInfo('');
+                    setOtpSent(false);
+                  }}
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
+                    loginSubMode === 'otp' ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Email OTP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginSubMode('forgot');
+                    setLoginError('');
+                    setLoginInfo('');
+                    setOtpSent(false);
+                  }}
+                  className={`px-3 py-1 rounded-full cursor-pointer ${
+                    loginSubMode === 'forgot' ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Forgot password?
+                </button>
+              </div>
             </div>
 
             {loginError && (
@@ -262,49 +393,183 @@ function InclinedAuthStage({ initialMode }: { initialMode: 'login' | 'register' 
                 {loginError}
               </div>
             )}
-
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
-                  Email address
-                </label>
-                <div className="relative">
-                  <Mail className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="you@domain.com"
-                    className="w-full pl-9 pr-4 py-3 rounded-xl text-xs spark-input"
-                  />
-                </div>
+            {loginInfo && (
+              <div className="mb-4 p-3 rounded-xl bg-[var(--bg-sage)] border border-[var(--accent-sage)]/40 text-xs text-[var(--text-primary)]">
+                {loginInfo}
               </div>
+            )}
 
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">Password</label>
-                <div className="relative">
-                  <Lock className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-4 py-3 rounded-xl text-xs spark-input"
-                  />
+            {loginSubMode === 'password' && (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="you@domain.com"
+                      className="w-full pl-9 pr-4 py-3 rounded-xl text-xs spark-input"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={loginLoading}
-                className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold spark-pill-primary disabled:opacity-50 cursor-pointer"
-              >
-                {loginLoading ? 'Signing in...' : 'Enter workspace'}
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </form>
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">Password</label>
+                  <div className="relative">
+                    <Lock className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
+                    <input
+                      type="password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-4 py-3 rounded-xl text-xs spark-input"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold spark-pill-primary disabled:opacity-50 cursor-pointer"
+                >
+                  {loginLoading ? 'Signing in...' : 'Enter workspace'}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            )}
+
+            {loginSubMode === 'otp' && (
+              <form onSubmit={handleOtpLogin} className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                    Email address
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="you@domain.com"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl text-xs spark-input"
+                    />
+                    <button
+                      type="button"
+                      disabled={loginLoading || !loginEmail.includes('@')}
+                      onClick={() => void handleSendLoginOtp()}
+                      className="px-4 py-2 text-xs font-semibold spark-pill-ghost cursor-pointer disabled:opacity-50"
+                    >
+                      {otpSent ? 'Resend' : 'Send OTP'}
+                    </button>
+                  </div>
+                </div>
+
+                {otpSent && (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                        6-Digit Email OTP
+                      </label>
+                      <div className="relative">
+                        <KeyRound className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3.5 top-3.5" />
+                        <input
+                          type="text"
+                          required
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                          placeholder="123456"
+                          className="w-full pl-9 pr-4 py-3 rounded-xl text-xs font-mono tracking-widest spark-input"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loginLoading || otpCode.length !== 6}
+                      className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold spark-pill-primary disabled:opacity-50 cursor-pointer"
+                    >
+                      {loginLoading ? 'Verifying...' : 'Verify OTP & Sign in'}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
+
+            {loginSubMode === 'forgot' && (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                    Account Email
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="you@domain.com"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl text-xs spark-input"
+                    />
+                    <button
+                      type="button"
+                      disabled={loginLoading || !loginEmail.includes('@')}
+                      onClick={() => void handleForgotSend()}
+                      className="px-4 py-2 text-xs font-semibold spark-pill-ghost cursor-pointer disabled:opacity-50"
+                    >
+                      {otpSent ? 'Resend' : 'Send Code'}
+                    </button>
+                  </div>
+                </div>
+
+                {otpSent && (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                        6-Digit Reset Code
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                        placeholder="123456"
+                        className="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono tracking-widest spark-input"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                        New Password
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="8+ chars, upper, lower, digit"
+                        className="w-full px-3.5 py-2.5 rounded-xl text-xs spark-input"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loginLoading || otpCode.length !== 6}
+                      className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold spark-pill-primary disabled:opacity-50 cursor-pointer"
+                    >
+                      {loginLoading ? 'Updating password...' : 'Reset Password'}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
 
             <p className="mt-6 text-center text-xs text-[var(--text-muted)] md:hidden">
               New here?{' '}

@@ -10,6 +10,7 @@ import { RefreshToken } from '../models/RefreshToken.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
 import { generateInterviewFollowUp } from './kodaAgent.js';
+import { dispatchSkillMatchedJobDigests } from './jobAlertService.js';
 import { syncLiveJobMarket } from './marketService.js';
 
 export type ReportGranularity = 'weekly' | 'monthly' | 'yearly';
@@ -209,6 +210,9 @@ export async function executeAutomationTask(key: AutomationTaskType) {
         $or: [{ expiresAt: { $lt: new Date() } }, { revokedAt: { $ne: null, $lt: cutoff } }],
       });
       summary = `Purged ${del.deletedCount || 0} expired/revoked refresh tokens.`;
+    } else if (key === 'email-job-digest') {
+      const res = await dispatchSkillMatchedJobDigests();
+      summary = `Sent skill-matched job digests to ${res.usersNotified} of ${res.totalEvaluated} opted-in users.`;
     }
 
     task.lastRunAt = new Date();

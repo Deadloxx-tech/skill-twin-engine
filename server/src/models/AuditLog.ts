@@ -13,7 +13,10 @@ export type AuditAction =
   | 'PROFILE_UPDATED'
   | 'ADMIN_ACTION'
   | 'PLAN_CHECKOUT'
-  | 'AGENT_WORKFLOW_RUN';
+  | 'AGENT_WORKFLOW_RUN'
+  | 'EMAIL_VERIFIED'
+  | 'PASSWORD_RESET'
+  | 'EMAIL_BROADCAST';
 
 export interface IAuditLog extends Document {
   userId?: Types.ObjectId;

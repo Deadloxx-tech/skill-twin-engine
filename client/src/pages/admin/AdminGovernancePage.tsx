@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, MessageSquare, Plus, Shield, Terminal, Trash2 } from 'lucide-react';
+import { CheckCircle2, Mail, MessageSquare, Plus, Send, Shield, Terminal, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../lib/api';
 
 interface ContactRow {
@@ -41,9 +41,23 @@ interface AuditLogRow {
   metadata?: Record<string, unknown>;
 }
 
+interface EmailLogRow {
+  _id: string;
+  toEmail: string;
+  category: string;
+  subject: string;
+  status: string;
+  createdAt: string;
+}
+
 export function AdminGovernancePage() {
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   const [challenges, setChallenges] = useState<ChallengeRow[]>([]);
+  const [emailLogs, setEmailLogs] = useState<EmailLogRow[]>([]);
+  const [updateHeadline, setUpdateHeadline] = useState('');
+  const [updateMessage, setUpdateMessage] = useState('');
+  const [updateAudience, setUpdateAudience] = useState<'all_opted_in' | 'pro_and_team'>('all_opted_in');
+  const [sendingMail, setSendingMail] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [newChallengeTitle, setNewChallengeTitle] = useState('');
   const [newChallengeDomain, setNewChallengeDomain] = useState('sql');
@@ -55,13 +69,51 @@ export function AdminGovernancePage() {
     Promise.all([
       apiRequest<{ contacts: ContactRow[] }>('/admin/contacts'),
       apiRequest<{ challenges: ChallengeRow[] }>('/admin/challenges'),
+      apiRequest<{ logs: EmailLogRow[] }>('/admin/emails/logs'),
     ])
-      .then(([c, ch]) => {
+      .then(([c, ch, em]) => {
         setContacts(c.contacts);
         setChallenges(ch.challenges);
+        setEmailLogs(em.logs);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load governance data'));
   }, []);
+
+  const handleBroadcastSystemUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSendingMail(true);
+    try {
+      const res = await apiRequest<{ recipients: number; sentCount: number }>('/admin/emails/system-update', {
+        method: 'POST',
+        body: JSON.stringify({ headline: updateHeadline, message: updateMessage, audience: updateAudience }),
+      });
+      setUpdateHeadline('');
+      setUpdateMessage('');
+      setBanner(`System update email processed for ${res.sentCount}/${res.recipients} subscribers.`);
+      const logsRes = await apiRequest<{ logs: EmailLogRow[] }>('/admin/emails/logs');
+      setEmailLogs(logsRes.logs);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'System broadcast failed');
+    } finally {
+      setSendingMail(false);
+    }
+  };
+
+  const handleSendAllJobDigests = async () => {
+    setSendingMail(true);
+    try {
+      const res = await apiRequest<{ usersNotified: number; totalEvaluated: number }>('/admin/emails/job-digest', {
+        method: 'POST',
+      });
+      setBanner(`Sent personalized skill-matched job digests to ${res.usersNotified}/${res.totalEvaluated} users.`);
+      const logsRes = await apiRequest<{ logs: EmailLogRow[] }>('/admin/emails/logs');
+      setEmailLogs(logsRes.logs);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Job digest dispatch failed');
+    } finally {
+      setSendingMail(false);
+    }
+  };
 
   const handleContactResolve = async (id: string) => {
     try {
@@ -130,6 +182,85 @@ export function AdminGovernancePage() {
           {error}
         </div>
       )}
+
+      {/* Nodemailer System Updates & Skill-Matched Job Digest Center */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <form onSubmit={handleBroadcastSystemUpdate} className="lg:col-span-6 spark-card p-6 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Mail className="h-4 w-4 text-[var(--accent-sage)]" />
+              <span>Nodemailer System Updates & Job Alerts</span>
+            </div>
+            <button
+              type="button"
+              disabled={sendingMail}
+              onClick={() => void handleSendAllJobDigests()}
+              className="px-3 py-1.5 text-[11px] font-semibold spark-pill-ghost cursor-pointer disabled:opacity-50"
+            >
+              Send Skill-Matched Job Digests
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              value={updateHeadline}
+              onChange={(e) => setUpdateHeadline(e.target.value)}
+              placeholder="Update headline (e.g. New AI Agents & SQL Tracks)"
+              className="sm:col-span-2 px-3 py-2 rounded-xl text-xs spark-input"
+            />
+            <select
+              value={updateAudience}
+              onChange={(e) => setUpdateAudience(e.target.value as 'all_opted_in' | 'pro_and_team')}
+              className="px-3 py-2 rounded-xl text-xs spark-input"
+            >
+              <option value="all_opted_in">All Opted-In Users</option>
+              <option value="pro_and_team">Pro & Team Only</option>
+            </select>
+          </div>
+
+          <textarea
+            rows={3}
+            required
+            value={updateMessage}
+            onChange={(e) => setUpdateMessage(e.target.value)}
+            placeholder="Write release notes, new challenges, or platform announcements..."
+            className="w-full px-3 py-2 rounded-xl text-xs spark-input"
+          />
+
+          <button
+            type="submit"
+            disabled={sendingMail}
+            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold spark-pill-primary cursor-pointer disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+            {sendingMail ? 'Sending via Nodemailer...' : 'Broadcast System Update Email'}
+          </button>
+        </form>
+
+        <div className="lg:col-span-6 spark-card p-6 space-y-3">
+          <div className="text-sm font-semibold">Recent Email Delivery Logs ({emailLogs.length})</div>
+          <div className="max-h-56 overflow-y-auto divide-y divide-[var(--border-hairline)] clean-scroll text-xs">
+            {emailLogs.map((log) => (
+              <div key={log._id} className="py-2 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium truncate">{log.subject}</div>
+                  <div className="text-[10px] font-mono text-[var(--text-muted)]">
+                    To: {log.toEmail} · {log.category}
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[var(--bg-sage)] shrink-0">
+                  {log.status}
+                </span>
+              </div>
+            ))}
+            {emailLogs.length === 0 && (
+              <div className="py-6 text-center text-[var(--text-muted)]">No email dispatches recorded yet.</div>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-4">

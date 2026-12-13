@@ -23,6 +23,12 @@ export interface AuthUser {
   planStatus?: 'active' | 'past_due' | 'canceled';
   planExpiresAt?: string | null;
   agentRunsUsed?: number;
+  emailVerified?: boolean;
+  emailPreferences?: {
+    jobAlerts: boolean;
+    systemUpdates: boolean;
+    digestFrequency: 'instant' | 'daily' | 'weekly';
+  };
   profile: UserProfile;
 }
 
@@ -30,6 +36,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  loginWithOtp: (email: string, code: string) => Promise<AuthUser>;
   register: (payload: {
     fullName: string;
     email: string;
@@ -77,6 +84,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  const loginWithOtp = async (email: string, code: string): Promise<AuthUser> => {
+    const res = await apiRequest<{ accessToken: string; user: AuthUser }>('/auth/login-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    });
+    setAccessToken(res.accessToken);
+    setUser(res.user);
+    return res.user;
+  };
+
   const register = async (payload: {
     fullName: string;
     email: string;
@@ -103,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithOtp, register, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

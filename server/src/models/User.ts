@@ -17,6 +17,12 @@ export interface IUserProfile {
   arenaSolvedSlugs: string[];
 }
 
+export interface IEmailPreferences {
+  jobAlerts: boolean;
+  systemUpdates: boolean;
+  digestFrequency: 'instant' | 'daily' | 'weekly';
+}
+
 export interface IUser extends Document {
   email: string;
   username: string;
@@ -26,6 +32,8 @@ export interface IUser extends Document {
   planStatus: PlanStatus;
   planExpiresAt: Date | null;
   agentRunsUsed: number;
+  emailVerified: boolean;
+  emailPreferences: IEmailPreferences;
   isActive: boolean;
   failedLoginAttempts: number;
   lockUntil: Date | null;
@@ -76,6 +84,12 @@ const userSchema = new Schema<IUser>(
     planStatus: { type: String, enum: ['active', 'past_due', 'canceled'], default: 'active' },
     planExpiresAt: { type: Date, default: null },
     agentRunsUsed: { type: Number, min: 0, default: 0 },
+    emailVerified: { type: Boolean, default: false },
+    emailPreferences: {
+      jobAlerts: { type: Boolean, default: true },
+      systemUpdates: { type: Boolean, default: true },
+      digestFrequency: { type: String, enum: ['instant', 'daily', 'weekly'], default: 'daily' },
+    },
     isActive: { type: Boolean, default: true },
     failedLoginAttempts: { type: Number, default: 0, select: false },
     lockUntil: { type: Date, default: null, select: false },

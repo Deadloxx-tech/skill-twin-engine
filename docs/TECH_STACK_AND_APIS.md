@@ -30,6 +30,7 @@ This document catalogs every technology, database collection, external integrati
 | **JSON Web Token (`jsonwebtoken`)** | `^9.0.2` | Stateless 15-minute access tokens + rotating refresh session cookies |
 | **Zod** | `^3.24.2` | Strict request body/query/env validation |
 | **Helmet, HPP, Compression, Cookie-Parser** | Latest | Security headers, HTTP parameter pollution guard, gzip, cookie parsing |
+| **Nodemailer (`nodemailer`)** | `^7.x` | SMTP delivery for 6-digit OTP verification, password reset, system updates & skill-matched job digests |
 | **Multer + `file-type` + `pdf-parse`** | Latest | In-memory 10MB file uploads verified by magic bytes (`%PDF`) |
 | **SQL.js (`sql.js`)** | `^1.12.0` | Zero-dependency in-memory SQLite execution sandbox |
 
@@ -75,8 +76,11 @@ This document catalogs every technology, database collection, external integrati
 - `POST /public/contact` — Submit support/cohort inquiry (`ticketCode` generated)
 
 ### Authentication (`/auth`)
-- `POST /auth/register` — Create user (checks `allowRegistrations`, Argon2id hash, issues JWT + HttpOnly refresh cookie)
+- `POST /auth/register` — Create user (checks `allowRegistrations`, Argon2id hash, issues JWT + HttpOnly refresh cookie + verification OTP)
 - `POST /auth/login` — Authenticate with 5-attempt lockout & suspension enforcement
+- `POST /auth/send-otp`, `POST /auth/verify-email`, `POST /auth/login-otp` — Nodemailer 6-digit OTP verification & passwordless sign-in
+- `POST /auth/forgot-password`, `POST /auth/reset-password` — Nodemailer OTP password reset with refresh session revocation
+- `PATCH /auth/email-preferences`, `POST /auth/send-job-digest-me` — Manage job/system email alerts & send immediate skill-matched job digest
 - `POST /auth/refresh` — Rotate refresh token with reuse detection
 - `POST /auth/logout` — Revoke refresh token & clear cookie
 - `GET /auth/me` — Hydrate active user, plan, and aggregated skills
