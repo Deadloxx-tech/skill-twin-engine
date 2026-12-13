@@ -11,6 +11,69 @@ function isSmtpConfigured(): boolean {
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 }
 
+function parseFromHeader(fromRaw: string): { name: string; email: string } {
+  const match = fromRaw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    return { name: match[1].trim() || 'Skill-Twin', email: match[2].trim() };
+  }
+  return { name: 'Skill-Twin', email: fromRaw.trim() || 'noreply@skilltwin.dev' };
+}
+
+async function sendViaResend(params: {
+  toEmail: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.SMTP_FROM || 'Skill-Twin <onboarding@resend.dev>',
+      to: [params.toEmail],
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    }),
+  });
+  if (!res.ok) {
+    return { ok: false, error: await res.text() };
+  }
+  const data = (await res.json()) as { id?: string };
+  return { ok: true, id: data.id };
+}
+
+async function sendViaBrevo(params: {
+  toEmail: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const sender = parseFromHeader(env.SMTP_FROM || env.SMTP_USER || 'Skill-Twin <noreply@skilltwin.dev>');
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': env.BREVO_API_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: params.toEmail }],
+      subject: params.subject,
+      textContent: params.text,
+      htmlContent: params.html,
+    }),
+  });
+  if (!res.ok) {
+    return { ok: false, error: await res.text() };
+  }
+  const data = (await res.json()) as { messageId?: string };
+  return { ok: true, id: data.messageId };
+}
+
 function getTransporter(): Transporter | null {
   if (!isSmtpConfigured()) return null;
   if (!cachedTransporter) {
@@ -56,8 +119,43 @@ export async function sendPlatformEmail(params: {
   text: string;
   html: string;
 }): Promise<{ status: 'sent' | 'logged_preview' | 'failed'; messageId?: string }> {
-  const transporter = getTransporter();
   const previewText = params.text.replace(/\s+/g, ' ').trim().slice(0, 350);
+
+  // 1. Prefer HTTPS Email APIs (port 443 works on Railway Free/Hobby where SMTP ports are blocked)
+  if (env.RESEND_API_KEY || env.BREVO_API_KEY) {
+    try {
+      const apiRes = env.RESEND_API_KEY ? await sendViaResend(params) : await sendViaBrevo(params);
+      if (apiRes.ok) {
+        await EmailLog.create({
+          userId: params.userId,
+          toEmail: params.toEmail,
+          category: params.category,
+          subject: params.subject,
+          previewText,
+          status: 'sent',
+          providerMessageId: apiRes.id || '',
+        });
+        return { status: 'sent', messageId: apiRes.id };
+      }
+      throw new Error(apiRes.error || 'Email API rejected request');
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'HTTPS email delivery failed';
+      console.error(`❌ [HTTPS Email Failed] To: ${params.toEmail}:`, errMsg);
+      await EmailLog.create({
+        userId: params.userId,
+        toEmail: params.toEmail,
+        category: params.category,
+        subject: params.subject,
+        previewText,
+        status: 'failed',
+        errorMessage: errMsg.slice(0, 300),
+      });
+      return { status: 'failed' };
+    }
+  }
+
+  // 2. Fallback to Nodemailer SMTP (local dev, Render, AWS, Railway Pro)
+  const transporter = getTransporter();
 
   if (!transporter) {
     console.log(`📧 [Email Preview · ${params.category}] To: ${params.toEmail} | ${params.subject}\n   ${previewText}`);
@@ -175,9 +273,13 @@ export async function issueAndSendOtp(params: {
     html,
   });
 
+  const allowLocalPreview =
+    env.NODE_ENV === 'test' ||
+    (env.NODE_ENV === 'development' && env.SERVE_CLIENT !== 'true' && delivery.status === 'logged_preview');
+
   return {
     status: delivery.status,
-    devOtpPreview: env.NODE_ENV !== 'production' ? code : undefined,
+    devOtpPreview: allowLocalPreview ? code : undefined,
   };
 }
 
