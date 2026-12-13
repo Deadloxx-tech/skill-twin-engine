@@ -8,12 +8,57 @@
 [![MERN Stack](https://img.shields.io/badge/Stack-MongoDB%20%7C%20Express%20%7C%20React%20%7C%20Node-141514?style=flat-square)](https://expressjs.com/)
 [![Redis + Socket.IO](https://img.shields.io/badge/Realtime-Upstash%20Redis%20%2B%20Socket.IO-DC382D?style=flat-square&logo=redis&logoColor=white)](https://upstash.com/)
 [![Agentic AI](https://img.shields.io/badge/AI-Anthropic%20Agent%20Patterns-3d5a3c?style=flat-square)](docs/AGENTIC_AI_ARCHITECTURE.md)
+[![Live on Vercel](https://img.shields.io/badge/Live%20App-Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://skill-twin-engine.vercel.app)
+[![Backend on Railway](https://img.shields.io/badge/API-Railway-0B0D0E?style=flat-square&logo=railway&logoColor=white)](https://skill-twin-2-production-bcdc233a.up.railway.app/api/v1/health)
 
 *A dual-workspace engineering platform uniting Skill-Twin resume/GitHub diagnostics, HackerRank-style isolated coding sandboxes, live Redis-backed job demand streams, Anthropic-inspired Orchestrator-Workers AI agents, and a full Admin Operations & Payments Console.*
 
-[Quick Start](#-quick-start) · [Architecture](#-architecture) · [Agentic AI Lab](#-anthropic-pattern-agentic-ai) · [API & Tech Docs](docs/TECH_STACK_AND_APIS.md) · [Admin Guide](docs/ADMIN_AND_OPERATIONS.md)
+**[🚀 Live Website (Vercel)](https://skill-twin-engine.vercel.app)** · **[⚡ Full-Stack & API (Railway)](https://skill-twin-2-production-bcdc233a.up.railway.app)** · **[Quick Start](#-quick-start)** · **[All Pages](#-live-pages--routes)** · **[API & Tech Docs](docs/TECH_STACK_AND_APIS.md)**
 
 </div>
+
+---
+
+## 🌐 Live Deployment & Links
+
+| Service | URL | Purpose |
+| :--- | :--- | :--- |
+| **Live Website (Vercel Edge)** | https://skill-twin-engine.vercel.app | React 19 + Vite frontend with `/api/v1/*` proxied to Railway |
+| **Full-Stack & API (Railway)** | https://skill-twin-2-production-bcdc233a.up.railway.app | Clustered Node.js + Express + Socket.IO WebSocket backend & SPA |
+| **API Health Check** | https://skill-twin-2-production-bcdc233a.up.railway.app/api/v1/health | Live server status (`200 OK`) |
+
+---
+
+## 🗺 Live Pages & Routes
+
+### Public & Brand Pages
+- **Home / Landing:** https://skill-twin-engine.vercel.app/
+- **About Skill-Twin:** https://skill-twin-engine.vercel.app/about
+- **Our Aim & Agentic AI Architecture:** https://skill-twin-engine.vercel.app/aim
+- **Plans & Pro Checkout:** https://skill-twin-engine.vercel.app/pricing
+- **FAQs:** https://skill-twin-engine.vercel.app/faqs
+- **Contact & Support Desk:** https://skill-twin-engine.vercel.app/contact
+- **Sign In / Sign Up:** https://skill-twin-engine.vercel.app/login · https://skill-twin-engine.vercel.app/register
+
+### Career Studio, Agentic AI & Practice Arena *(Authenticated)*
+- **Studio Overview:** https://skill-twin-engine.vercel.app/studio
+- **Resume & GitHub Skill Analyzer:** https://skill-twin-engine.vercel.app/studio/analyze
+- **Agentic AI Lab (Anthropic Patterns):** https://skill-twin-engine.vercel.app/studio/agents
+- **Live Job Market Pulse:** https://skill-twin-engine.vercel.app/studio/market
+- **Saved Roadmaps & History:** https://skill-twin-engine.vercel.app/studio/history
+- **Profile & Billing Invoices:** https://skill-twin-engine.vercel.app/studio/profile
+- **Practice Arena (10 Tech Tracks):** https://skill-twin-engine.vercel.app/arena
+- **AI Mock Interviews (Koda):** https://skill-twin-engine.vercel.app/arena/interviews
+
+### Dedicated Admin Command Portal *(Admin Role Required)*
+- **Executive Overview:** https://skill-twin-engine.vercel.app/admin
+- **Weekly / Monthly / Yearly Reports (CSV):** https://skill-twin-engine.vercel.app/admin/reports
+- **Job Postings & Automated Tasks:** https://skill-twin-engine.vercel.app/admin/jobs
+- **Automated Interview System & Transcripts:** https://skill-twin-engine.vercel.app/admin/interviews
+- **User Directory & Activity Records:** https://skill-twin-engine.vercel.app/admin/users
+- **Payments, Grants & Refunds Ledger:** https://skill-twin-engine.vercel.app/admin/payments
+- **Support Tickets & Arena Challenges:** https://skill-twin-engine.vercel.app/admin/governance
+- **Platform Settings & Security Audit Log:** https://skill-twin-engine.vercel.app/admin/settings
 
 ---
 
@@ -130,14 +175,14 @@ npm start
 ## 📁 Project Structure
 
 ```text
-skill_twin-1/
-├── client/                     # React 19 + TypeScript + Vite + Tailwind CSS
+skill-twin-engine/
+├── client/                     # React 19 + TypeScript + Vite + Tailwind CSS + Vercel Analytics
 │   ├── public/images/          # Editorial cabin & 3D motivation artwork
 │   └── src/
 │       ├── components/         # BrandLogo, SiteChrome, AgentCopilotDrawer, ThemeToggle
 │       ├── context/            # AuthContext (in-memory JWT), ThemeContext (Obsidian/Alabaster)
 │       ├── hooks/              # useMarketSocket (Socket.IO client)
-│       ├── layouts/            # StudioLayout, ArenaLayout
+│       ├── layouts/            # AdminLayout, StudioLayout, ArenaLayout
 │       └── pages/              # Landing, About, Aim, FAQs, Contact, Pricing, Studio, Arena, Admin
 ├── server/                     # Node.js + Express + TypeScript + Cluster Load Balancer
 │   ├── src/
