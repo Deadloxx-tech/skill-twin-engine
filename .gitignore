@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment & Secrets (NEVER commit real secrets)
+.env
+**/.env
+!.env.example
+!**/.env.example
+.env.local
+.env.*.local
+
+# Build outputs & TypeScript caches
+dist/
+**/dist/
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

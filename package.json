@@ -1,0 +1,15 @@
+{
+  "name": "skill-twin-monorepo",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/dev.mjs",
+    "start:prod": "node server/dist/cluster.js",
+    "dev": "node scripts/dev.mjs",
+    "seed": "npm --prefix server run seed",
+    "dev:server": "npm --prefix server run dev:cluster",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "test": "npm --prefix server test"
+  }
+}

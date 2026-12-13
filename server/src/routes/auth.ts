@@ -1,0 +1,299 @@
+import crypto from 'node:crypto';
+import { Request, Response, Router } from 'express';
+import { z } from 'zod';
+import { env } from '../config/env.js';
+import { requireAuth } from '../middleware/auth.js';
+import { AppError, asyncHandler } from '../middleware/errorHandler.js';
+import { validate } from '../middleware/validate.js';
+import { RefreshToken } from '../models/RefreshToken.js';
+import { getGlobalSettings } from '../models/PlatformSetting.js';
+import { Resume } from '../models/Resume.js';
+import { IUser, User } from '../models/User.js';
+import { normalizeSkillList } from '../services/skillTaxonomy.js';
+import { recordAudit } from '../utils/audit.js';
+import {
+  REFRESH_COOKIE_NAME,
+  clearRefreshCookie,
+  generateOpaqueRefreshToken,
+  hashPassword,
+  hashToken,
+  setRefreshCookie,
+  signAccessToken,
+  verifyPassword,
+} from '../utils/tokenService.js';
+
+const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(150).transform((v) => v.toLowerCase()),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128)
+      .regex(/[A-Z]/, 'Password must include an uppercase letter')
+      .regex(/[a-z]/, 'Password must include a lowercase letter')
+      .regex(/[0-9]/, 'Password must include a digit'),
+    targetRole: z.string().trim().min(2).max(120).optional(),
+    weeklyHours: z.coerce.number().int().min(1).max(80).optional(),
+    cgpa: z.coerce.number().min(0).max(10).optional(),
+  })
+  .strict();
+
+const loginSchema = z
+  .object({
+    email: z.string().trim().email().max(150).transform((v) => v.toLowerCase()),
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+
+async function issueSessionTokens(
+  req: Request,
+  res: Response,
+  userId: string,
+  role: 'user' | 'mentor' | 'admin',
+  username: string,
+  familyId?: string
+): Promise<string> {
+  const accessToken = signAccessToken({ sub: userId, role, username });
+  const rawRefresh = generateOpaqueRefreshToken();
+  const expiresAt = new Date(Date.now() + env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000);
+
+  await RefreshToken.create({
+    userId,
+    tokenHash: hashToken(rawRefresh),
+    familyId: familyId || crypto.randomUUID(),
+    userAgent: (req.headers['user-agent'] || '').slice(0, 200),
+    ip: req.ip || '',
+    expiresAt,
+  });
+
+  setRefreshCookie(res, rawRefresh);
+  return accessToken;
+}
+
+function serializeUser(user: Pick<IUser, '_id' | 'email' | 'username' | 'role' | 'plan' | 'planStatus' | 'planExpiresAt' | 'agentRunsUsed' | 'profile'>) {
+  return {
+    id: user._id.toString(),
+    email: user.email,
+    username: user.username,
+    role: user.role,
+    plan: user.plan || 'free',
+    planStatus: user.planStatus || 'active',
+    planExpiresAt: user.planExpiresAt || null,
+    agentRunsUsed: user.agentRunsUsed ?? 0,
+    profile: user.profile,
+  };
+}
+
+export function createAuthRouter(): Router {
+  const router = Router();
+
+  router.post(
+    '/register',
+    validate({ body: registerSchema }),
+    asyncHandler(async (req, res) => {
+      const settings = await getGlobalSettings();
+      if (!settings.allowRegistrations) {
+        throw new AppError('New registrations are currently paused by an administrator.', 403, 'REGISTRATIONS_PAUSED');
+      }
+
+      const { fullName, email, password, targetRole, weeklyHours, cgpa } = req.body as z.infer<typeof registerSchema>;
+
+      const existing = await User.findOne({ email }).select('_id').lean();
+      if (existing) {
+        throw new AppError('An account with this email already exists.', 409, 'EMAIL_EXISTS');
+      }
+
+      const baseHandle = email
+        .split('@')[0]
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .slice(0, 20) || 'user';
+      const suffix = crypto.randomBytes(2).toString('hex');
+      const username = `${baseHandle}_${suffix}`;
+
+      const passwordHash = await hashPassword(password);
+      const user = await User.create({
+        email,
+        username,
+        passwordHash,
+        role: 'user',
+        lastLoginAt: new Date(),
+        profile: {
+          fullName,
+          targetRole: targetRole || 'Software Engineer',
+          weeklyHours: weeklyHours ?? 10,
+          cgpa: cgpa ?? 0,
+        },
+      });
+
+      const accessToken = await issueSessionTokens(req, res, user._id.toString(), user.role, user.username);
+      recordAudit(req, 'REGISTER', user._id);
+
+      res.status(201).json({
+        accessToken,
+        user: serializeUser(user),
+      });
+    })
+  );
+
+  router.post(
+    '/login',
+    validate({ body: loginSchema }),
+    asyncHandler(async (req, res) => {
+      const { email, password } = req.body as z.infer<typeof loginSchema>;
+      const user = await User.findOne({ email }).select('+passwordHash +failedLoginAttempts +lockUntil');
+
+      if (!user) {
+        recordAudit(req, 'LOGIN_FAILED', undefined, { email });
+        throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
+      }
+
+      if (!user.isActive) {
+        recordAudit(req, 'LOGIN_FAILED', user._id, { reason: 'suspended' });
+        throw new AppError('This account has been suspended. Contact support for assistance.', 403, 'ACCOUNT_SUSPENDED');
+      }
+
+      if (user.lockUntil && user.lockUntil.getTime() > Date.now()) {
+        const minsLeft = Math.ceil((user.lockUntil.getTime() - Date.now()) / 60000);
+        throw new AppError(
+          `Account temporarily locked due to failed attempts. Try again in ${minsLeft} minute(s).`,
+          423,
+          'ACCOUNT_LOCKED'
+        );
+      }
+
+      const valid = await verifyPassword(user.passwordHash, password);
+      if (!valid) {
+        user.failedLoginAttempts += 1;
+        if (user.failedLoginAttempts >= 5) {
+          user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
+          user.failedLoginAttempts = 0;
+        }
+        await user.save();
+        recordAudit(req, 'LOGIN_FAILED', user._id);
+        throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
+      }
+
+      user.failedLoginAttempts = 0;
+      user.lockUntil = null;
+      user.lastLoginAt = new Date();
+      await user.save();
+
+      const accessToken = await issueSessionTokens(req, res, user._id.toString(), user.role, user.username);
+      recordAudit(req, 'LOGIN', user._id);
+
+      res.json({
+        accessToken,
+        user: serializeUser(user),
+      });
+    })
+  );
+
+  router.post(
+    '/refresh',
+    asyncHandler(async (req, res) => {
+      const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+      if (!rawToken) {
+        throw new AppError('Refresh session missing', 401, 'NO_REFRESH_TOKEN');
+      }
+
+      const tokenHash = hashToken(rawToken);
+      const tokenDoc = await RefreshToken.findOne({ tokenHash });
+
+      if (!tokenDoc) {
+        clearRefreshCookie(res);
+        throw new AppError('Invalid refresh session', 401, 'INVALID_REFRESH_TOKEN');
+      }
+
+      // Reuse detection: if a previously rotated/revoked token is replayed, revoke entire family
+      if (tokenDoc.revokedAt !== null) {
+        await RefreshToken.updateMany(
+          { familyId: tokenDoc.familyId, revokedAt: null },
+          { $set: { revokedAt: new Date() } }
+        );
+        clearRefreshCookie(res);
+        recordAudit(req, 'TOKEN_REUSE_DETECTED', tokenDoc.userId, { familyId: tokenDoc.familyId });
+        throw new AppError('Session compromised. Please sign in again.', 401, 'TOKEN_REUSE_DETECTED');
+      }
+
+      if (tokenDoc.expiresAt.getTime() < Date.now()) {
+        clearRefreshCookie(res);
+        throw new AppError('Session expired. Please sign in again.', 401, 'REFRESH_EXPIRED');
+      }
+
+      const user = await User.findById(tokenDoc.userId).lean();
+      if (!user || !user.isActive) {
+        clearRefreshCookie(res);
+        throw new AppError('User account unavailable', 401, 'ACCOUNT_UNAVAILABLE');
+      }
+
+      const nextRaw = generateOpaqueRefreshToken();
+      const nextHash = hashToken(nextRaw);
+
+      tokenDoc.revokedAt = new Date();
+      tokenDoc.replacedByTokenHash = nextHash;
+      await tokenDoc.save();
+
+      await RefreshToken.create({
+        userId: user._id,
+        tokenHash: nextHash,
+        familyId: tokenDoc.familyId,
+        userAgent: (req.headers['user-agent'] || '').slice(0, 200),
+        ip: req.ip || '',
+        expiresAt: new Date(Date.now() + env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000),
+      });
+
+      setRefreshCookie(res, nextRaw);
+      const accessToken = signAccessToken({
+        sub: user._id.toString(),
+        role: user.role,
+        username: user.username,
+      });
+
+      res.json({
+        accessToken,
+        user: serializeUser(user),
+      });
+    })
+  );
+
+  router.post(
+    '/logout',
+    asyncHandler(async (req, res) => {
+      const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+      if (rawToken) {
+        const tokenHash = hashToken(rawToken);
+        const doc = await RefreshToken.findOneAndUpdate(
+          { tokenHash, revokedAt: null },
+          { $set: { revokedAt: new Date() } }
+        );
+        if (doc) recordAudit(req, 'LOGOUT', doc.userId);
+      }
+      clearRefreshCookie(res);
+      res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/me',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const user = await User.findById(req.authUser!.id).lean();
+      if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+
+      const resumes = await Resume.find({ userId: user._id }).select('extractedSkills').lean();
+      const resumeSkills = resumes.flatMap((r) => r.extractedSkills);
+      const aggregatedSkills = normalizeSkillList([...user.profile.manualSkills, ...resumeSkills]);
+
+      res.json({
+        user: {
+          ...serializeUser(user),
+          aggregatedSkills,
+        },
+      });
+    })
+  );
+
+  return router;
+}
