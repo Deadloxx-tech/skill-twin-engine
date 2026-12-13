@@ -19,7 +19,8 @@ export function setupSocketServer(httpServer: HttpServer): SocketServer {
           Boolean(
             origin &&
               (/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.awsapprunner\.com$/i.test(origin) ||
-                /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin))
+                /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(origin) ||
+                /^https:\/\/[a-z0-9-]+\.up\.railway\.app$/i.test(origin))
           );
         if (!origin || allowedOrigins.includes(origin) || isDevTunnel || isHostedPlatform) {
           callback(null, true);
