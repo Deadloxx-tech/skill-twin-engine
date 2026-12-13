@@ -52,9 +52,11 @@ export function useMarketSocket(roleSlug = 'all') {
       })
       .catch(() => undefined);
 
-    const socket: Socket = io('/', {
+    const socketBase = (import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL || '').replace(/\/$/, '') || '/';
+    const socket: Socket = io(socketBase, {
       path: '/socket.io',
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
       auth: { token: getAccessToken() || undefined },
     });
 

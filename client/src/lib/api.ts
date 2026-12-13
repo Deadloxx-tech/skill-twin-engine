@@ -1,3 +1,5 @@
+const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api/v1`;
+
 // In-memory access token store (never stored in localStorage to prevent XSS theft)
 let accessToken: string | null = null;
 
@@ -26,7 +28,7 @@ let refreshPromise: Promise<string | null> | null = null;
 
 async function refreshSession(): Promise<string | null> {
   if (!refreshPromise) {
-    refreshPromise = fetch('/api/v1/auth/refresh', {
+    refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
     })
@@ -61,7 +63,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, ret
 
   let res: Response;
   try {
-    res = await fetch(`/api/v1${path}`, {
+    res = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
       credentials: 'include',

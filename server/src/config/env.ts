@@ -20,6 +20,7 @@ const envSchema = z.object({
   PISTON_API_URL: z.string().url().default('https://emkc.org/api/v2/piston/execute'),
   SERVE_CLIENT: z.enum(['true', 'false']).default('false'),
   COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
+  COOKIE_SAMESITE: z.enum(['strict', 'lax', 'none']).default('strict'),
 });
 
 const parsed = envSchema.safeParse(process.env);

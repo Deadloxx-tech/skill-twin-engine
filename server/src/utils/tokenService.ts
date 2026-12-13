@@ -55,6 +55,7 @@ export function hashToken(rawToken: string): string {
 }
 
 function isCookieSecure(): boolean {
+  if (env.COOKIE_SAMESITE === 'none') return true;
   if (env.COOKIE_SECURE === 'true') return true;
   if (env.COOKIE_SECURE === 'false') return false;
   return env.NODE_ENV === 'production';
@@ -64,7 +65,7 @@ export function setRefreshCookie(res: Response, rawToken: string): void {
   res.cookie(REFRESH_COOKIE_NAME, rawToken, {
     httpOnly: true,
     secure: isCookieSecure(),
-    sameSite: 'strict',
+    sameSite: env.COOKIE_SAMESITE,
     path: '/api/v1/auth',
     maxAge: env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
   });
@@ -74,7 +75,7 @@ export function clearRefreshCookie(res: Response): void {
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
     secure: isCookieSecure(),
-    sameSite: 'strict',
+    sameSite: env.COOKIE_SAMESITE,
     path: '/api/v1/auth',
   });
 }
