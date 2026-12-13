@@ -3,7 +3,7 @@ import os from 'node:os';
 import process from 'node:process';
 import { startServer } from './index.js';
 
-const requestedWorkers = Number(process.env.CLUSTER_WORKERS || 0);
+const requestedWorkers = Number(process.env.CLUSTER_WORKERS || process.env.WEB_CONCURRENCY || 0);
 const workerCount = requestedWorkers > 0 ? requestedWorkers : Math.min(4, Math.max(2, os.cpus().length));
 
 if (cluster.isPrimary) {
